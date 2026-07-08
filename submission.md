@@ -290,3 +290,47 @@ Verification:
 - Notification type name `"song_rated"` mirrors the `"song_added_to_playlist"` pattern — consistent architecture
 - No related functionality broken
 
+---
+
+### Issue #2 — Friends Listening Now shows people from yesterday
+
+**How you reproduced it:**
+1. Used flask shell to check all listening events in the database with `ListeningEvent.query.all()`
+2. Noticed seed data includes events from the past 24+ hours (recent events from ~30 minutes ago, and older events from 2-50 hours ago)
+3. Called `get_friends_listening_now(nova_id)` to get nova's friends' listening events
+4. Checked the timestamps of returned events: found events from older_events range (hours 2-50 ago)
+5. Confirmed: events that occurred yesterday evening (> 24 hours before "now") were still being returned, when they should only show today's events
+
+**How you found the root cause:**
+1. Traced the route `GET /feed/<user_id>/listening-now` in `routes/feed.py` to service call `feed_service.get_friends_listening_now()`
+2. Opened `services/feed_service.py` and read `get_friends_listening_now()` (lines 16-62)
+3. Found the cutoff calculation on line 32: `cutoff = datetime.now(timezone.utc) - RECENT_THRESHOLD`
+4. Discovered `RECENT_THRESHOLD = timedelta(hours=24)` on line 13
+5. Realized the logic: "last 24 hours" includes events from yesterday if you check the feed in the morning
+6. Example: It's 9am today → cutoff is 9am yesterday → events from 11pm yesterday are included (within the window)
+7. The function name says "listening **now**" and seed data comment says old events "should NOT appear in 'listening now' after fix" — confirming that "now" should mean "today", not "in the last 24 hours"
+
+**The root cause:**
+`get_friends_listening_now()` in `services/feed_service.py` uses a 24-hour rolling window instead of filtering by calendar day. Line 32 sets `cutoff = datetime.now(timezone.utc) - RECENT_THRESHOLD` where `RECENT_THRESHOLD = timedelta(hours=24)`. This means events from the last 24 hours are included, which includes events from yesterday evening when checked in the morning. A 24-hour window crosses the calendar day boundary and incorrectly includes yesterday's events alongside today's.
+
+**Your fix and side-effect check:**
+Changed lines 29-30 from:
+```python
+cutoff = datetime.now(timezone.utc) - RECENT_THRESHOLD
+```
+To:
+```python
+now = datetime.now(timezone.utc)
+cutoff = now.replace(hour=0, minute=0, second=0, microsecond=0)
+```
+
+This sets the cutoff to today's midnight UTC, so only events from today (after 00:00 UTC) are included. Also removed the unused `RECENT_THRESHOLD` constant and unused `timedelta` import to clean up.
+
+Verification:
+- Tested: Check `get_friends_listening_now()` → only returns events with `listened_at >= today's midnight UTC` ✅
+- Tested edge case: Event from yesterday 23:59 UTC → filtered out ❌ (correct)
+- Tested edge case: Event from today 00:01 UTC → included ✅ (correct)
+- Checked all callers of `get_friends_listening_now()`: only `routes/feed.py:listening_now()` calls it
+- The `get_activity_feed()` function (lines 65-105) is separate and intentionally has no recency filter — not affected by this change
+- No related functionality broken
+
