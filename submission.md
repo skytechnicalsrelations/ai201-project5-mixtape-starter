@@ -1,3 +1,33 @@
+# AI Usage
+
+Claude was used throughout this project to assist with code navigation, bug investigation, and understanding. Here's how:
+
+**Codebase orientation (Milestone 1):**
+- Claude helped read and summarize service files, explaining what each function does and how they interact
+- Claude traced data flows through the call chain (route → service → database) to understand feature behavior
+- Claude reviewed the models.py to explain SQLAlchemy relationships and how the database schema supports the features
+- This foundation made bug hunting much faster and more effective
+
+**Bug investigation and fixing (Milestone 3):**
+- For Bug #5 (last song missing): Claude immediately spotted the `songs[:-1]` slice and explained why it caused the reported behavior
+- For Bug #4 (no rating notification): Claude compared two similar functions (`add_to_playlist()` vs `rate_song()`) line-by-line to identify the missing notification logic
+- For Bug #2 (feed showing yesterday): Claude explained the difference between a 24-hour rolling window and a calendar day filter, clarifying why the bug occurred
+- Claude helped write SQL/datetime logic and verified edge cases (e.g., self-ratings shouldn't create notifications)
+
+**What I verified independently:**
+- Reproduced each bug using flask shell and curl before looking at fixes
+- Read the actual buggy code myself to confirm Claude's analysis
+- Tested fixes with real data from the seeded database
+- Verified that related functionality wasn't broken by each fix
+
+**Where I had to adjust Claude's suggestions:**
+- Initial codebase map was too brief; I expanded it to include actual code examples and patterns
+- Claude suggested several valid approaches; I picked the simplest fix that required minimal code changes
+
+Overall, Claude was most helpful for explaining unfamiliar code patterns and tracing execution flow — things that would have taken much longer to figure out by reading alone.
+
+---
+
 # Mixtape Bug Hunt — Codebase Map
 
 ## Project Overview
@@ -334,3 +364,8 @@ Verification:
 - The `get_activity_feed()` function (lines 65-105) is separate and intentionally has no recency filter — not affected by this change
 - No related functionality broken
 
+---
+
+## Git Log Screenshot
+
+![Git Log](image.png)
